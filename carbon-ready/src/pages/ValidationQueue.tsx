@@ -4,6 +4,7 @@ import { Card } from '../components/ui/Card';
 import { BlockRow, ChainList } from '../components/ui/BlockRow';
 import { EmptyState } from '../components/ui/EmptyState';
 import { fmtDate } from '../lib/date';
+import { methodologyLabel } from '../lib/methodology-eligibility';
 
 export function ValidationQueue() {
   const queue = useStore((s) => s.validationQueue());
@@ -12,7 +13,7 @@ export function ValidationQueue() {
   const projName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
   const methLabel = (methodologyId: string, snapshot: string) => {
     const m = methodologies.find((x) => x.id === methodologyId);
-    return m ? `${m.code} ${m.version}` : snapshot || '—';
+    return m ? methodologyLabel(m) : snapshot || '—';
   };
   return <div>
     <PageHeader title="Validation Queue" subtitle="PDDs and REC registrations awaiting review before a project can be registered" />

@@ -10,6 +10,14 @@ import { useStore } from '../store';
 
 beforeEach(() => seedDemo());
 
+/** Answer the solar section 5–6 self-check with passing values and continue. */
+function passSolarEligibility() {
+  for (const id of ['s5_activity-greenfield', 's6_fossil-yes', 's6_biomass-na', 's6_community-na', 's6_biogas-na']) {
+    fireEvent.click(screen.getByTestId(`elig-${id}`));
+  }
+  fireEvent.click(screen.getByRole('button', { name: /ถัดไป: เลือกโปรเจกต์/ }));
+}
+
 function renderPdd(pddId: string) {
   return render(
     <MemoryRouter initialEntries={[`/pdd/${pddId}`]}>
@@ -55,7 +63,7 @@ describe('Registration entry — program chooser then methodology cards', () => 
     expect(screen.getByRole('button', { name: /TGO \(T-VER\)/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /REC \(I-REC\(E\)\)/ })).toBeInTheDocument();
     // No methodology cards before a program is picked
-    expect(screen.queryByText('T-VER-S-METH-01-01')).toBeNull();
+    expect(screen.queryByText(/T-VER-S-METH-01-01/)).toBeNull();
     expect(screen.queryByText('SF-02')).toBeNull();
   });
 
@@ -72,8 +80,8 @@ describe('Registration entry — program chooser then methodology cards', () => 
   it('REC shows only the SF-02 card', () => {
     renderEntry();
     fireEvent.click(screen.getByRole('button', { name: /REC \(I-REC\(E\)\)/ }));
-    expect(screen.getByText('SF-02')).toBeInTheDocument();
-    expect(screen.queryByText('T-VER-S-METH-01-01')).toBeNull();
+    expect(screen.getByText('SF-02 V.1.4.1')).toBeInTheDocument();
+    expect(screen.queryByText(/T-VER-S-METH-01-01/)).toBeNull();
   });
 
   it('back button returns to the program chooser', () => {
@@ -87,6 +95,7 @@ describe('Registration entry — program chooser then methodology cards', () => 
     renderEntry();
     fireEvent.click(screen.getByRole('button', { name: /TGO \(T-VER\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /T-VER-S-METH-01-01/ }));
+    passSolarEligibility();
     expect(screen.getByText('Start PDD — T-VER-S-METH-01-01')).toBeInTheDocument();
     // close the modal, go back, switch program
     fireEvent.click(screen.getByRole('button', { name: /Cancel/ }));
@@ -102,6 +111,7 @@ describe('Registration entry — program chooser then methodology cards', () => 
     fireEvent.click(screen.getByRole('button', { name: /TGO \(T-VER\)/ }));
     expect(screen.queryByText(/Start PDD —/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /T-VER-S-METH-01-01/ }));
+    passSolarEligibility();
     expect(screen.getByText('Start PDD — T-VER-S-METH-01-01')).toBeInTheDocument();
     // The aggregated draft (prj-0012) is an eligible solar candidate, so the
     // modal opens on the picker; only projects of THIS methodology show up.
@@ -115,6 +125,9 @@ describe('Registration entry — program chooser then methodology cards', () => 
     renderEntry();
     fireEvent.click(screen.getByRole('button', { name: /TGO \(T-VER\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /T-VER-F-01/ }));
+    // no section 5–6 criteria loaded for forestry → manual confirmation
+    fireEvent.click(screen.getByTestId('elig-ack'));
+    fireEvent.click(screen.getByRole('button', { name: /ถัดไป: เลือกโปรเจกต์/ }));
     fireEvent.change(screen.getByLabelText('Project Name'), { target: { value: 'ป่าชุมชนทดสอบ' } });
     fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Nan, Thailand' } });
     fireEvent.click(screen.getByRole('button', { name: /Create & Start PDD/ }));
@@ -356,6 +369,7 @@ describe('New-PDD prefill & clone-from-previous', () => {
     renderEntry();
     fireEvent.click(screen.getByRole('button', { name: /TGO \(T-VER\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /T-VER-S-METH-01-01/ }));
+    passSolarEligibility();
     // Eligible solar projects exist, so the modal opens on the picker.
     fireEvent.click(screen.getByRole('button', { name: /Create a new project/ }));
     fireEvent.change(screen.getByLabelText('Project Name'), { target: { value: 'โซลาร์ทดสอบดีฟอลต์' } });
@@ -386,6 +400,7 @@ describe('New-PDD prefill & clone-from-previous', () => {
     renderEntry();
     fireEvent.click(screen.getByRole('button', { name: /TGO \(T-VER\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /T-VER-S-METH-01-01/ }));
+    passSolarEligibility();
     // เลือกแหล่ง clone (select โผล่เพราะมี PDD solar ที่มีข้อมูลอยู่)
     fireEvent.change(screen.getByLabelText(/คัดลอกข้อมูลจากโครงการก่อนหน้า/), { target: { value: src.id } });
     // prj-0004 มี draft solar อยู่ → modal เปิดโหมด pick; สลับไปฟอร์มสร้างโปรเจกต์ใหม่ก่อน
@@ -428,5 +443,71 @@ describe('PDD editor — methodology arriving after the first render', () => {
 
     expect(screen.queryByText('Methodology not found')).toBeNull();
     expect(screen.getByRole('list', { name: 'Registration steps' })).toBeInTheDocument();
+  });
+});
+
+describe('Registration — section 5–6 eligibility check (option A)', () => {
+  function renderAt(url: string) {
+    return render(
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path="/registration" element={<Registration />} />
+          <Route path="/registration/:pddId" element={<Registration />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  beforeEach(() => { seedDemo(); });
+
+  it('shows the check before any project picker, with the full methodology version', () => {
+    renderAt('/registration');
+    fireEvent.click(screen.getByRole('button', { name: /TGO \(T-VER\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /T-VER-S-METH-01-01/ }));
+    expect(screen.getByTestId('eligibility-check')).toBeInTheDocument();
+    expect(screen.getByTestId('elig-version')).toHaveTextContent('T-VER-S-METH-01-01 V.3');
+    expect(screen.queryByText('Start PDD — T-VER-S-METH-01-01')).toBeNull();
+    expect(screen.queryByRole('button', { name: /ถัดไป: เลือกโปรเจกต์/ })).toBeNull();
+  });
+
+  it('a failing condition 6.1 (not replacing fossil power) blocks with "ไม่เข้าข่าย"', () => {
+    renderAt('/registration');
+    fireEvent.click(screen.getByRole('button', { name: /TGO \(T-VER\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /T-VER-S-METH-01-01/ }));
+    fireEvent.click(screen.getByTestId('elig-s5_activity-greenfield'));
+    fireEvent.click(screen.getByTestId('elig-s6_fossil-no'));
+    expect(screen.getByTestId('elig-result-fail')).toHaveTextContent('ไม่เข้าข่าย');
+    expect(screen.queryByRole('button', { name: /ถัดไป: เลือกโปรเจกต์/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'เลือก methodology อื่น' }));
+    expect(screen.queryByTestId('eligibility-check')).toBeNull();
+  });
+
+  it('arriving from a project preselects it and stores the answers on the new PDD', async () => {
+    const project = useStore.getState().projects.find((p) => p.id === 'prj-0012')!;
+    renderAt('/registration?project=prj-0012');
+    fireEvent.click(screen.getByRole('button', { name: /TGO \(T-VER\)/ }));
+    expect(screen.getByTestId('entry-steps')).toHaveTextContent(`โปรเจกต์: ${project.name}`);
+    // prj-0012 already has a solar draft: the check result is still recorded on it
+    fireEvent.click(screen.getByRole('button', { name: /T-VER-S-METH-01-01/ }));
+    passSolarEligibility();
+    // only the preset project is offered, already selected
+    const start = screen.getByRole('button', { name: /Start PDD →/ });
+    expect(start).toBeEnabled();
+    fireEvent.click(start);
+    await screen.findByText(`Register: ${project.name}`);
+    const pdd = useStore.getState().pdds.find((d) => d.project_id === 'prj-0012')!;
+    expect(pdd.section_data.eligibility_check).toMatchObject({
+      methodology_code: 'T-VER-S-METH-01-01',
+      methodology_version: '03',
+      answers: { s6_fossil: 'yes' },
+    });
+  });
+
+  it('REC skips the TGO check and goes straight to the project picker', () => {
+    renderAt('/registration');
+    fireEvent.click(screen.getByRole('button', { name: /REC \(I-REC\(E\)\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /I-REC\(E\) Production Facility Registration/ }));
+    expect(screen.queryByTestId('eligibility-check')).toBeNull();
+    expect(screen.getByText(/Start REC Registration — SF-02/)).toBeInTheDocument();
   });
 });

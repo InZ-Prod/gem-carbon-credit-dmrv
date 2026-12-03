@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Sparkles, X } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStore } from '../store';
 import { api } from '../lib/api';
 import { PageHeader } from '../components/layout/PageHeader';
 import { RecGuide } from '../components/registration/RecGuide';
+import { EligibilityCheck } from '../components/registration/EligibilityCheck';
 import { Badge } from '../components/ui/Badge';
 import { PddStatusBadge } from '../components/ui/StatusBadge';
 import { Card } from '../components/ui/Card';
@@ -19,6 +20,10 @@ import { isFieldVisible, validatePdd, resolveComputed, capacityMismatch } from '
 import { buildPrefill } from '../lib/pdd-prefill';
 import { toast } from '../components/layout/Toast';
 import { draftableKeys, draftActivityText, type DraftableKey } from '../lib/pdd-drafts';
+import {
+  ELIGIBILITY_DATA_KEY, methodologyLabel, needsEligibilityCheck,
+  type EligibilityAnswers, type EligibilityRecord,
+} from '../lib/methodology-eligibility';
 import type { Methodology, PddFieldSchema, PddComputedSource, Project } from '../types';
 
 const EDITABLE_STAGES: Project['lifecycle_stage'][] = ['unregistered', 'pdd_draft'];
@@ -51,6 +56,12 @@ export function Registration() {
   const [program, setProgram] = useState<Program | null>(null);
   const [methId, setMethId] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Section 5–6 answers once the eligibility step passed; null = not passed yet.
+  const [eligibility, setEligibility] = useState<EligibilityAnswers | null>(null);
+  // Arriving from a project (?project=…) means the project is already chosen —
+  // the picker must not ask for it a second time.
+  const [searchParams] = useSearchParams();
+  const presetProjectId = searchParams.get('project');
   // A project belongs to at most one methodology (via its PDD). Once a draft PDD exists it may
   // only be registered under that methodology; projects with no PDD yet are open to any.
   const candidateProjects = projects.filter((p) => {
@@ -63,11 +74,24 @@ export function Registration() {
     .map((id) => methodologies.find((m) => m.id === id))
     .filter((m): m is NonNullable<typeof m> => m !== undefined);
 
+  const presetRow = presetProjectId ? projects.find((p) => p.id === presetProjectId) : undefined;
+  // Only preselect it when it can actually take this methodology (no PDD under another one).
+  const presetProject = presetRow && candidateProjects.some((p) => p.id === presetRow.id) ? presetRow : undefined;
+  const resetMethodology = () => { setMethId(''); setPickerOpen(false); setEligibility(null); };
+
   if (!pdd) {
+    const selected = methodologies.find((m) => m.id === methId);
+    const checking = !!selected && needsEligibilityCheck(selected) && eligibility === null;
+    const stage = !program ? 0 : !selected ? 1 : checking ? 2 : 3;
+    const steps = (
+      <EntrySteps current={stage} presetProject={presetRow?.name} />
+    );
+
     if (!program) {
       return (
         <div>
           <PageHeader title="Register a project" subtitle="เลือกโปรแกรมที่ต้องการขึ้นทะเบียนก่อน" />
+          {steps}
           <div className="grid gap-3 sm:grid-cols-2">
             {PROGRAMS.map((p) => (
               <button
@@ -86,14 +110,36 @@ export function Registration() {
       );
     }
 
-    const selected = methodologies.find((m) => m.id === methId);
+    if (selected && checking) {
+      return (
+        <div>
+          <PageHeader title="Register a project" subtitle="ตรวจว่าโครงการเข้าข่าย methodology นี้ก่อนเริ่มกรอก" />
+          {steps}
+          <EligibilityCheck
+            key={selected.id}
+            methodology={selected}
+            onChangeMethodology={resetMethodology}
+            onPass={(answers) => { setEligibility(answers); setPickerOpen(true); }}
+          />
+        </div>
+      );
+    }
+
+    const eligibilityRecord: EligibilityRecord | undefined = selected && eligibility ? {
+      methodology_code: selected.code,
+      methodology_version: selected.version,
+      answers: eligibility,
+      checked_at: new Date().toISOString(),
+    } : undefined;
+
     return (
       <div>
-        <PageHeader title="Register a project" subtitle="Pick a methodology card — a project picker will pop up" />
+        <PageHeader title="Register a project" subtitle="เลือก methodology ที่ตรงกับโครงการ แล้วตรวจคุณสมบัติตามหัวข้อ 5–6" />
+        {steps}
 
         <button
           type="button"
-          onClick={() => { setProgram(null); setMethId(''); setPickerOpen(false); }}
+          onClick={() => { setProgram(null); resetMethodology(); }}
           className="mb-3 min-h-8 text-sm font-medium text-brand-700 hover:underline"
         >
           ← เลือกโปรแกรมใหม่
@@ -110,7 +156,12 @@ export function Registration() {
                 key={m.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => { setMethId(m.id); setPickerOpen(true); }}
+                onClick={() => {
+                  setMethId(m.id);
+                  setEligibility(null);
+                  // REC (SF-02) has no TGO section 5–6 — straight to the project.
+                  setPickerOpen(!needsEligibilityCheck(m));
+                }}
                 className={`group relative block w-full bg-surface p-4 text-left transition-colors
                   ${active
                     ? 'bg-brand-100'
@@ -123,12 +174,11 @@ export function Registration() {
                 )}
                 <div className="flex flex-wrap items-center gap-1.5 pr-6">
                   <Badge tone="gray">{m.standard}</Badge>
-                  <span className="rounded-full bg-surface-sunk px-2 py-0.5 text-xs font-medium text-ink-meta">{m.version}</span>
                   {m.document_template && (
                     <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-state-review">{OFFICIAL_FORMS[m.document_template].badgeLabel}</span>
                   )}
                 </div>
-                <div className="mt-2 font-mono text-sm font-semibold text-ink">{m.code}</div>
+                <div className="mt-2 font-mono text-sm font-semibold text-ink">{methodologyLabel(m)}</div>
                 <div className="mt-0.5 line-clamp-2 text-sm leading-snug text-ink-secondary">{m.name}</div>
                 <div className="mt-3 flex items-center gap-3 border-t border-dashed border-rule pt-2 text-xs text-ink-meta">
                   <span>{m.pdd_sections.length} sections</span>
@@ -146,7 +196,9 @@ export function Registration() {
           <StartPddModal
             key={selected.id}
             methodology={selected}
-            candidates={candidateProjects}
+            candidates={presetProject ? [presetProject] : candidateProjects}
+            presetProjectId={presetProject?.id}
+            eligibility={eligibilityRecord}
             onClose={() => setPickerOpen(false)}
           />
         )}
@@ -162,16 +214,20 @@ export function Registration() {
  * primary path — it opens on the form when nothing eligible exists yet) or
  * pick an eligible existing one, then jump straight into the PDD editor.
  */
-function StartPddModal({ methodology, candidates, onClose }: {
+function StartPddModal({ methodology, candidates, presetProjectId, eligibility, onClose }: {
   methodology: Methodology;
   candidates: Project[];
+  /** Project already chosen by the caller (came from its page) — preselected, no re-pick. */
+  presetProjectId?: string;
+  /** Passed section 5–6 self-check, saved on the new PDD. */
+  eligibility?: EligibilityRecord;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
   // Land-based tracks (forestry/ARR) have no installed kWp — prefill 0.
   const landBased = methodology.calculation.formula !== 'grid_displacement';
   const [mode, setMode] = useState<'pick' | 'create'>(candidates.length === 0 ? 'create' : 'pick');
-  const [projId, setProjId] = useState('');
+  const [projId, setProjId] = useState(presetProjectId ?? '');
   const [busy, setBusy] = useState(false);
   const pdds = useStore((s) => s.pdds);
   const allProjects = useStore((s) => s.projects);
@@ -190,12 +246,15 @@ function StartPddModal({ methodology, candidates, onClose }: {
   async function startWith(projectId: string) {
     const created = await api.selectMethodology(projectId, methodology.id);
     // Seed only a brand-new (empty) PDD — re-entering an existing draft keeps its data.
-    if (Object.keys(created.section_data).length === 0) {
+    let data = created.section_data;
+    if (Object.keys(data).length === 0) {
       const source = pdds.find((p) => p.id === cloneSourceId);
-      const prefill = buildPrefill(methodology, source?.section_data);
-      if (Object.keys(prefill).length > 0) {
-        await api.savePddDraft(created.id, prefill, created.evidence_ids);
-      }
+      data = buildPrefill(methodology, source?.section_data);
+    }
+    // The passed section 5–6 check is recorded on new and existing drafts alike.
+    if (eligibility) data = { ...data, [ELIGIBILITY_DATA_KEY]: eligibility };
+    if (data !== created.section_data && Object.keys(data).length > 0) {
+      await api.savePddDraft(created.id, data, created.evidence_ids);
     }
     navigate(`/registration/${created.id}`);
   }
@@ -396,7 +455,7 @@ function PddEditor({ pddId }: { pddId: string }) {
     <div>
       <PageHeader
         title={`Register: ${project.name}`}
-        subtitle={`${methodology.code} ${methodology.version} · ${regNoun(methodology)} ${pdd.id}`}
+        subtitle={`${methodologyLabel(methodology)} · ${regNoun(methodology)} ${pdd.id}`}
       />
 
       <div className="mb-4"><PddStatusBadge state={pdd.state} /></div>
@@ -650,5 +709,30 @@ function TableFieldInput({ field, value, readonly, onChange, span }: {
         )}
       </div>
     </div>
+  );
+}
+
+const ENTRY_STEPS = ['โปรแกรม', 'Methodology', 'ตรวจคุณสมบัติ (หัวข้อ 5–6)', 'โปรเจกต์'];
+
+/** Where the owner is in program → methodology → section 5–6 check → project. */
+function EntrySteps({ current, presetProject }: { current: number; presetProject?: string }) {
+  return (
+    <ol aria-label="Registration entry steps" data-testid="entry-steps" className="mb-4 flex flex-wrap gap-x-5 gap-y-2">
+      {ENTRY_STEPS.map((label, i) => {
+        const done = i < current;
+        const active = i === current;
+        const text = i === 3 && presetProject ? `โปรเจกต์: ${presetProject}` : label;
+        return (
+          <li key={label} aria-current={active ? 'step' : undefined}
+            className={`flex items-center gap-1.5 text-sm ${active ? 'font-semibold text-brand-800' : 'text-ink-meta'}`}>
+            <span aria-hidden className={`grid h-5 w-5 place-items-center rounded-full border text-xs
+              ${done ? 'border-brand-600 bg-brand-600 text-white' : active ? 'border-brand-600 text-brand-700' : 'border-rule-strong'}`}>
+              {done ? <Check size={12} /> : i + 1}
+            </span>
+            {text}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

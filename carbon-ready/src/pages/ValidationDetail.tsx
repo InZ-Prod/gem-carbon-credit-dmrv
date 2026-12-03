@@ -14,6 +14,7 @@ import { isFieldVisible, resolveComputed, validatePdd } from '../lib/pdd';
 import { ROLE_LABEL } from '../lib/labels';
 import { fmtDateTime } from '../lib/date';
 import type { PddComputedSource } from '../types';
+import { methodologyLabel } from '../lib/methodology-eligibility';
 
 export function ValidationDetail() {
   const { pddId } = useParams();
@@ -58,7 +59,7 @@ export function ValidationDetail() {
 
   return (
     <div>
-      <PageHeader title={`Validate ${project.name}`} subtitle={`${pdd.id} · ${methodology.code} ${methodology.version}`}
+      <PageHeader title={`Validate ${project.name}`} subtitle={`${pdd.id} · ${methodologyLabel(methodology)}`}
         action={<LinkButton to={`/registration/${pdd.id}/document`} variant="ghost"><FileText size={16} /> Full document</LinkButton>} />
 
       <div className="mb-4 flex items-center gap-3">

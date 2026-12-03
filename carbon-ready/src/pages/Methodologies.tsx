@@ -13,6 +13,7 @@ import { CATEGORY_LABEL } from '../lib/labels';
 import { methodologyToJson } from '../lib/methodology-schema';
 import { describeCalculation, paramRoleInCalculation } from '../lib/methodology-source';
 import { saveBlob } from '../lib/download';
+import { methodologyLabel } from '../lib/methodology-eligibility';
 import type { Methodology, PddFieldSchema, PddSectionSchema } from '../types';
 
 function exportMethodology(m: Methodology) {
@@ -81,7 +82,7 @@ function DetailPanel({ methodology: m }: { methodology: Methodology }) {
     <div className="space-y-5 p-1">
       <div>
         <h3 className="text-lg font-semibold leading-snug text-ink">{m.name}</h3>
-        <p className="mt-1 text-sm text-ink-meta">{m.sectoral_scope} · {m.standard} {m.version}</p>
+        <p className="mt-1 text-sm text-ink-meta">{m.sectoral_scope} · {m.standard}</p>
       </div>
 
       {m.usage && (
@@ -207,17 +208,16 @@ export function Methodologies() {
         ) : undefined}
       />
       <Card>
-        <Table mobileLabels={["Code", "Name", "Standard", "Version", "Sections", "Status", "Actions"]}>
+        <Table mobileLabels={["Code", "Name", "Standard", "Sections", "Status", "Actions"]}>
           <THead>
-            <TR><TH>Code</TH><TH>Name</TH><TH>Standard</TH><TH>Version</TH><TH>Sections</TH><TH>Status</TH><TH><span className="sr-only">Actions</span></TH></TR>
+            <TR><TH>Code</TH><TH>Name</TH><TH>Standard</TH><TH>Sections</TH><TH>Status</TH><TH><span className="sr-only">Actions</span></TH></TR>
           </THead>
           <tbody>
             {methodologies.map((m) => (
               <TR key={m.id} hover>
-                <TD className="font-mono text-sm"><button className="min-h-8 text-brand-700 hover:underline" onClick={() => setSelected(m)}>{m.code}</button></TD>
+                <TD className="font-mono text-sm"><button className="min-h-8 whitespace-nowrap text-left text-brand-700 hover:underline" onClick={() => setSelected(m)} data-testid={`methodology-version-${m.id}`}>{methodologyLabel(m)}</button></TD>
                 <TD className="font-medium">{m.name}</TD>
                 <TD>{m.standard}</TD>
-                <TD>{m.version}</TD>
                 <TD>{m.pdd_sections.length}</TD>
                 <TD><StatusBadge state={m.status} label={m.status} /></TD>
                 <TD className="text-right">
@@ -231,7 +231,7 @@ export function Methodologies() {
         </Table>
       </Card>
 
-      <Drawer open={!!selected} onClose={() => setSelected(null)} title={selected?.code ?? ''} size="lg">
+      <Drawer open={!!selected} onClose={() => setSelected(null)} title={selected ? methodologyLabel(selected) : ''} size="lg">
         {selected && <DetailPanel methodology={selected} />}
       </Drawer>
     </div>
