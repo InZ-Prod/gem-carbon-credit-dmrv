@@ -11,7 +11,8 @@ export function RegistrationGate({ projectId, children }: { projectId: string; c
 
   if (project && project.lifecycle_stage === 'registered') return <>{children}</>;
 
-  const target = pdd ? `/registration/${pdd.id}` : '/registration';
+  // No PDD yet: carry the project along so registration doesn't ask for it again.
+  const target = pdd ? `/registration/${pdd.id}` : `/registration?project=${encodeURIComponent(projectId)}`;
   return (
     <EmptyState
       illustration="/illustrations/empty-document.webp" title="Project not registered yet"

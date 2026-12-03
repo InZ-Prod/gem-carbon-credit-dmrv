@@ -13,6 +13,7 @@ import type { PddComputedSource } from '../types';
 import clsx from 'clsx';
 import { displayHcs } from '../lib/guardian';
 import { IpfsJsonModal } from '../components/evidence/IpfsJsonModal';
+import { methodologyLabel } from '../lib/methodology-eligibility';
 
 export function PddDocument({ pddId: pddIdProp, embedded = false }: { pddId?: string; embedded?: boolean } = {}) {
   const params = useParams();
@@ -61,7 +62,7 @@ export function PddDocument({ pddId: pddIdProp, embedded = false }: { pddId?: st
             <Heading className="text-2xl font-semibold text-ink">Project Design Document</Heading>
             <PddStatusBadge state={pdd.state} />
           </div>
-          <p className="mt-1 text-sm text-ink-meta">{project.name} · {methodology.code} {methodology.version}</p>
+          <p className="mt-1 text-sm text-ink-meta">{project.name} · {methodologyLabel(methodology)}</p>
           {pdd.content_hash && <p className="mt-1 flex items-center gap-1 font-mono text-xs text-ink-meta">hash: <HashChip value={pdd.content_hash} /></p>}
           {pdd.ipfs_cid && (
             <p className="font-mono text-xs text-ink-meta">

@@ -19,7 +19,8 @@ function renderMethodologies() {
 }
 
 function openPanelFor(code: string) {
-  fireEvent.click(screen.getByRole('button', { name: code }));
+  // The code cell reads 'CODE V.N' — match the code at the start.
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${code} V\\.`) }));
 }
 
 describe('Methodologies — detail panel (project owner view)', () => {
